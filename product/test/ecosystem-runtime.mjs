@@ -160,11 +160,11 @@ try {
     requestInit: { headers: { Authorization: "Bearer " + reader.key } },
   }));
   const tools = (await mcp.listTools()).tools;
-  assert.equal(tools.length, 7); assert.ok(tools.every(tool => tool.annotations.readOnlyHint));
+  assert.equal(tools.length, 9); assert.ok(tools.every(tool => tool.annotations.readOnlyHint));
   const found = await mcp.callTool({ name: "search_conversations", arguments: { query: "ConversationNeedle" } });
   assert.ok(JSON.parse(found.content[0].text).data.data.length);
   assert.equal((await mcp.callTool({ name: "search_conversations", arguments: { query: "ConversationNeedle", user_id: "other" } })).isError, true);
-  checks.push("official MCP client: seven read-only tools, scoped retrieval and spoof rejection");
+  checks.push("official MCP client: nine read-only tools, scoped retrieval and spoof rejection");
 
   const normalized = value => value.replaceAll("_", "").toLowerCase();
   const packagedMethods = Object.getOwnPropertyNames(SixteenMemory.prototype).filter(name => name !== "constructor" && name !== "request");

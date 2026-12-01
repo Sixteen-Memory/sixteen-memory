@@ -49,7 +49,9 @@ try {
     assert.equal(catalog.schema, "sixteen-memory.capabilities/1");
     assert.equal(catalog.profile, "api-key-read-only");
     assert.equal(catalog.authentication.credential, "api-key");
-    assert.equal(catalog.tools.length, 7);
+    assert.equal(catalog.tools.length, 9);
+    assert.ok(catalog.tools.some(t => t.name === "wiki_index"));
+    assert.ok(catalog.tools.some(t => t.name === "list_conflicts"));
     for (const privateValue of [owner, reader.key, "alice", "bob", alice.id, bob.id, "AgentAccessNeedle"]) {
       assert.ok(!JSON.stringify(catalog).includes(privateValue));
     }
@@ -87,7 +89,7 @@ try {
       requests.push({ path: new URL(url).pathname, method: init?.body ? JSON.parse(init.body).method : null });
       return fetch(url, init);
     } });
-    assert.equal(report.status, "connected"); assert.equal(report.tool_count, 7);
+    assert.equal(report.status, "connected"); assert.equal(report.tool_count, 9);
     assert.ok(requests.every(r => ["/v1/me", "/v1/capabilities", "/v1/mcp"].includes(r.path)));
     assert.ok(!requests.some(r => r.method === "tools/call"));
     const output = await promisify(execFile)(process.execPath,

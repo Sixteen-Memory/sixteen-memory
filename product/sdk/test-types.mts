@@ -44,7 +44,11 @@ void [all, messages];
 await client.organize({ user_id: "alice", request_id: "wiki-one", memory_ids: [saved.id], target_slugs: ["preference"] });
 const wiki = await client.wiki("alice");
 const staleTitles: string[] = wiki.stale.map(page => page.title);
-void staleTitles;
+const index = await client.wikiIndex("alice");
+const escalations = await client.knowledgeEscalations("alice");
+const startSlugs: string[] = index.where_to_start;
+const conflictGroups: number = escalations.totals.conflict_groups;
+void [staleTitles, startSlugs, conflictGroups];
 // @ts-expect-error Stale metadata cannot be used as current claims.
 wiki.stale[0].claims;
 // @ts-expect-error Page targets must be an array.

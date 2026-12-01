@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, errorMessage } from "./api";
 import { Dialog } from "./Dialog";
 import { useI18n } from "./i18n";
-import type { Conversation, ConversationPage, KnowledgeJob, KnowledgePage, WikiPage as PublishedPage, StaleWikiPage } from "../sdk/index.mjs";
+import type { Conversation, ConversationPage, KnowledgeJob, KnowledgePage, WikiPage as PublishedPage, StaleWikiPage, WikiEscalations, WikiIndex } from "../sdk/index.mjs";
 
 export function KnowledgePanel({ userId, canWrite }: { userId: string; canWrite: boolean }) {
   const { lang, t } = useI18n();
@@ -26,6 +26,8 @@ export function KnowledgePanel({ userId, canWrite }: { userId: string; canWrite:
   const [tab, setTab] = useState("conversations"), [error, setError] = useState(""), [busy, setBusy] = useState(false);
   const [rows, setRows] = useState<Conversation[]>([]), [cursor, setCursor] = useState<string | null>(null);
   const [pages, setPages] = useState<PublishedPage[]>([]), [stale, setStale] = useState<StaleWikiPage[]>([]), [jobs, setJobs] = useState<KnowledgeJob[]>([]);
+  const [wikiIndex, setWikiIndex] = useState<WikiIndex | null>(null);
+  const [escalations, setEscalations] = useState<WikiEscalations | null>(null);
   const [rebuild, setRebuild] = useState<PublishedPage | StaleWikiPage | null>(null);
   const [graph, setGraph] = useState<Awaited<ReturnType<typeof api.graph>>>({ nodes: [], edges: [] });
   const [detail, setDetail] = useState<ConversationPage | null>(null), [confirmDelete, setConfirmDelete] = useState(false);
@@ -40,8 +42,21 @@ export function KnowledgePanel({ userId, canWrite }: { userId: string; canWrite:
     return () => { active.current = false; controller.current.abort(); }; }, []);
   async function refresh() {
     try {
-      const [c, p, g, j] = await Promise.all([api.conversations(userId, "", call()), api.wiki(userId, call()), api.graph(userId, call()), api.knowledgeRuns(userId, call())]);
-      if (active.current) { setRows(c.data); setCursor(c.next_cursor); setPages(p.data); setStale(p.stale ?? []); setGraph(g); setJobs(j); setSelected(ids => ids.filter(id => c.data.some(r => r.id === id))); }
+      const [c, p, idx, esc, g, j] = await Promise.all([
+        api.conversations(userId, "", call()),
+        api.wiki(userId, call()),
+        api.wikiIndex(userId, call()),
+        api.knowledgeEscalations(userId, call()),
+        api.graph(userId, call()),
+        api.knowledgeRuns(userId, call()),
+      ]);
+      if (active.current) {
+        setRows(c.data); setCursor(c.next_cursor);
+        setPages(p.data); setStale(p.stale ?? []);
+        setWikiIndex(idx); setEscalations(esc);
+        setGraph(g); setJobs(j);
+        setSelected(ids => ids.filter(id => c.data.some(r => r.id === id)));
+      }
     } catch (e) { if (active.current) setError(errorMessage(e, failText)); }
   }
   async function run(fn: () => Promise<void>) {
@@ -106,7 +121,36 @@ export function KnowledgePanel({ userId, canWrite }: { userId: string; canWrite:
           <button className="secondary" disabled={busy} onClick={() => { renew("organize"); setError(t("New request ID ready. Check prior runs first to avoid duplicate model calls.", "新请求已就绪；请先检查旧任务，避免重复模型费用。")); }}>{t("New request ID", "新建整理请求")}</button></div>}
       </>}
       {tab === "wiki" && <>
-        {pages.map(page => <div key={page.slug}><WikiPage page={page} />
+        {wikiIndex && (wikiIndex.totals.active_pages > 0 || wikiIndex.totals.stale_pages > 0) && <section className="wiki-overview" aria-label={t("Wiki index", "知识索引")}>
+          <div className="wiki-stats">
+            <span className="wiki-stat">{lang === "zh" ? `有效页 ${wikiIndex.totals.active_pages}` : `${wikiIndex.totals.active_pages} active`}</span>
+            <span className="wiki-stat">{lang === "zh" ? `待重建 ${wikiIndex.totals.stale_pages}` : `${wikiIndex.totals.stale_pages} stale`}</span>
+            <span className="wiki-stat">{lang === "zh" ? `未解决冲突 ${wikiIndex.totals.unresolved_conflicts}` : `${wikiIndex.totals.unresolved_conflicts} conflicts`}</span>
+            <span className="wiki-stat">{lang === "zh" ? `历史条目 ${wikiIndex.totals.superseded_claims}` : `${wikiIndex.totals.superseded_claims} superseded`}</span>
+            <span className="wiki-stat">{lang === "zh" ? `引用来源 ${wikiIndex.totals.cited_sources}` : `${wikiIndex.totals.cited_sources} sources`}</span>
+          </div>
+          {!!wikiIndex.where_to_start.length && <div className="wiki-start">
+            <small>{t("Where to start:", "推荐入口：")}</small>
+            {wikiIndex.where_to_start.map(slug => <button key={slug} type="button" className="wiki-chip"
+              onClick={() => document.getElementById(`wiki-page-${slug}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}>{slug}</button>)}
+          </div>}
+          {!!wikiIndex.pages.length && <details><summary>{t("Compact topic index", "紧凑主题索引")}</summary>
+            <ul className="wiki-index-list">{wikiIndex.pages.map(entry => <li key={entry.slug}>
+              <strong>{entry.title}</strong> <small className="mono">{entry.slug}</small> — {entry.summary}
+              {!!entry.related_slugs.length && <small> · {t("Related", "关联")}: {entry.related_slugs.join(", ")}</small>}
+            </li>)}</ul>
+          </details>}
+        </section>}
+        {escalations && (escalations.totals.conflict_groups > 0 || escalations.totals.conflict_edges > 0) && <section className="wiki-escalations" aria-label={t("Escalations and conflicts", "冲突与待处理项")}>
+          <h2>{lang === "zh" ? `待人工确认的冲突（${escalations.totals.conflict_groups} 组冲突 · ${escalations.totals.conflict_edges} 条跨页冲突边）` : `Escalations (${escalations.totals.conflict_groups} conflict groups · ${escalations.totals.conflict_edges} conflict edges)`}</h2>
+          {escalations.conflicts.map(item => <p key={`${item.page_slug}:${item.conflict_group}`} className="context-warning">
+            <strong>{item.page_title}</strong> ({item.conflict_group}) — {lang === "zh" ? `${item.claims.length} 条保留报告` : `${item.claims.length} preserved reports`}
+          </p>)}
+          {escalations.conflict_edges.map((edge, idx) => <p key={idx} className="context-warning">
+            {edge.from} → conflicts → {edge.to}
+          </p>)}
+        </section>}
+        {pages.map(page => <div key={page.slug} id={`wiki-page-${page.slug}`}><WikiPage page={page} />
           {page.has_conflicts && <p className="context-warning">{t("Unresolved conflicting reports exist. Both sources are preserved for human review.", "存在未确认的冲突报告，已保留各方来源，不会自动选为唯一事实。")}</p>}
           <small>{lang === "zh" ? `${page.sources.length} 条引用来源 · 当前有效` : `${page.sources.length} cited sources · current`}</small>
           {canWrite && <button className="secondary" disabled={busy} onClick={() => { renew("organize"); setRebuild(page); }}>{t(`Rebuild page: ${page.title}`, `重建此页：${page.title}`)}</button>}
@@ -168,7 +212,12 @@ export function KnowledgePanel({ userId, canWrite }: { userId: string; canWrite:
 }
 function WikiPage({ page }: { page: KnowledgePage }) {
   const { lang, t } = useI18n();
-  return <article className="result"><h2>{page.title}</h2><small>{page.slug}</small>{page.claims.map((claim, index) => <div className="knowledge-claim" key={index}>
-    {claim.status === "conflicted" && <p className="context-warning">{lang === "zh" ? `冲突组 ${claim.conflict_group} · 保留不同报告，等待人工确认` : `Conflict group ${claim.conflict_group} · distinct cited reports preserved`}</p>}<p>{claim.text}</p>
+  return <article className="result"><h2>{page.title}</h2><small>{page.slug}</small>{page.claims.map((claim, index) => <div className={claim.status === "superseded" ? "knowledge-claim claim-superseded" : "knowledge-claim"} key={index}>
+    {claim.status === "conflicted" && <p className="context-warning">{lang === "zh" ? `冲突组 ${claim.conflict_group} · 保留不同报告，等待人工确认` : `Conflict group ${claim.conflict_group} · distinct cited reports preserved`}</p>}
+    {claim.status === "superseded" && <p className="claim-badge">{lang === "zh"
+      ? `历史记录（已于 ${claim.superseded_at} 被替代${claim.superseded_by ? `：${claim.superseded_by}` : ""}）`
+      : `Superseded on ${claim.superseded_at}${claim.superseded_by ? ` — ${claim.superseded_by}` : ""}`}</p>}
+    <p>{claim.text}</p>
+    {claim.effective_at && <small>{lang === "zh" ? `生效日期：${claim.effective_at}` : `Effective: ${claim.effective_at}`}</small>}
     {claim.citations.map((citation, i) => <details key={i}><summary>{t("View citation", "查看引用")}</summary><blockquote>{citation.quote}<small className="citation-source">{citation.source_key}</small></blockquote></details>)}</div>)}</article>;
 }

@@ -62,6 +62,9 @@ jobs:
       - name: Run zero-key incremental Wiki and MCP demo
         run: npm run demo
 
+      - name: Run zero-key Knowledge Wiki benchmark
+        run: npm run benchmark:wiki
+
       - name: Vercel AI SDK adapter tests
         run: npm run check:vercel-ai
 

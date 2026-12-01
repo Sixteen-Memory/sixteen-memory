@@ -45,9 +45,11 @@ export async function mcpRequest(request: Request, env: IntelligenceEnv, project
     args => output(() => execute("conversation_search", { ...args, user_id })));
   server.registerTool("read_conversation", memoryTools.read_conversation,
     args => output(() => execute("conversation_get", args)));
+  server.registerTool("wiki_index", memoryTools.wiki_index, () => output(() => execute("wiki_index", { user_id })));
   server.registerTool("list_wiki", memoryTools.list_wiki, () => output(() => execute("wiki_list", { user_id })));
   server.registerTool("read_wiki", memoryTools.read_wiki,
     args => output(() => execute("wiki_get", { ...args, user_id })));
+  server.registerTool("list_conflicts", memoryTools.list_conflicts, () => output(() => execute("knowledge_escalations", { user_id })));
   server.registerTool("knowledge_graph", memoryTools.knowledge_graph,
     () => output(() => execute("knowledge_graph", { user_id })));
   if (auth.oauth_resource && who.role === "write") {

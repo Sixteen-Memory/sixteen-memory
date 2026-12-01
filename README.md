@@ -41,7 +41,7 @@ Your AI agent should never guess where a memory came from—or silently keep ser
 | :--- | :--- |
 | **Source-linked provenance** | Every record stores verbatim user evidence (`conversation`, `manual`, or reviewed media) and an idempotent `request_id`. Assistant claims never prove a business action occurred. |
 | **Server-enforced scope &amp; versions** | `user_id` isolation, read-only vs. read/write API keys, and OAuth PKCE grants are enforced in the Worker. Mutations require `expected_version` and preserve full audit history. |
-| **Incremental source-linked Wiki** | Derived knowledge pages track exact `(source_id, version)` dependencies. Editing or deleting a source marks only dependent pages stale and keeps multi-source conflicts visible for review. |
+| **Incremental source-linked Wiki** | Derived knowledge pages track exact `(source_id, version)` dependencies, preserve closed `superseded` history, expose a compact `Where to start` index (`wiki_index`) and global escalations feed (`list_conflicts`), and export portable Markdown (`index.md`, `escalations.md`, `pages/*.md`). |
 | **Native MCP &amp; Code Agents** | Connect **Codex** and **Claude Code** directly to `/v1/mcp` using scoped read-only keys or browser-approved PKCE OAuth writes—no local daemon or proxy required. |
 | **Zero-DB footprint** | Runs 100% locally or on Cloudflare Workers + SQLite Durable Objects with built-in FTS5—no external vector database, graph server, or paid LLM key needed to start. |
 | **Opt-in intelligence** | Model-driven extraction, fact-slot review, Qwen semantic/hybrid RRF retrieval, and 30-minute chunked audio/video ingestion stay disabled until explicitly configured. |
@@ -76,6 +76,14 @@ Want to watch source-linked memories, selective Wiki stale invalidation, conflic
 
 ```sh
 npm run build:product && npm run demo
+npm run benchmark:wiki    # Reproducible zero-key Wiki index, invalidation, conflict & concurrency benchmark
+```
+
+Ingest local documents (`.md`, `.txt`, `.json`, `.csv`, `.yaml`) with provenance stamping or export your live Wiki into portable Markdown (`index.md`, `escalations.md`, `pages/*.md`):
+
+```sh
+npm run wiki:ingest -- --dir docs --dry-run
+npm run wiki:export -- --user-id <user_id> --out ./exported-wiki
 ```
 
 ### 2. Connect with TypeScript, Python, MCP, or Vercel AI SDK
@@ -213,7 +221,8 @@ const { text } = await generateText({
 npm run check:docs        # Offline link, SVG safety, capability evidence, and prose checks
 npm run check:api         # OpenAPI 3.1 schema, SDK types, and clean archive install
 npm run build:product     # TypeScript, console bundle, and Worker dry run
-npm run check:product     # 49 unit and local Worker/SQLite behavior tests
+npm run check:product     # 56 unit and local Worker/SQLite behavior tests
+npm run benchmark:wiki    # Zero-key Wiki context, invalidation, conflict, and concurrency benchmark
 npm run check:vercel-ai   # Adapter types and 25 offline middleware/tool/handler tests
 npm run check:website     # 43 bilingual site checks and static route build
 ```
