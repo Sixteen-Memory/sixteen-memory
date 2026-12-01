@@ -1,9 +1,9 @@
 import { access, fail, identifier, text, type Identity } from "./domain";
 import type { ConversationStore } from "./conversations";
-import { knowledgePlan, knowledgeTargets, type KnowledgePlan, type KnowledgeSource } from "./knowledge-domain";
+import { buildWikiEscalations, buildWikiIndex, knowledgePlan, knowledgeTargets, type KnowledgeEdge, type KnowledgePlan, type KnowledgeSource, type StaleWikiPage, type WikiPage } from "./knowledge-domain";
 import { validitySql } from "./memory-filter";
 
-export type KnowledgeAction = "knowledge_begin" | "knowledge_finish" | "knowledge_fail" | "knowledge_get_run" | "knowledge_runs" | "knowledge_resolve" | "wiki_list" | "wiki_get" | "knowledge_graph";
+export type KnowledgeAction = "knowledge_begin" | "knowledge_finish" | "knowledge_fail" | "knowledge_get_run" | "knowledge_runs" | "knowledge_resolve" | "wiki_list" | "wiki_get" | "wiki_index" | "knowledge_escalations" | "knowledge_graph";
 type Run = { id: string; user_id: string; actor: string; request_id: string; digest: string; epoch: number; state: string; proposal: string | null; error: string | null; created_at: string; expires_at: string; target_slugs: string | null };
 type PageRow = { id: string; user_id: string; slug: string; title: string; body: string; run_id: string; created_at: string; state: string; stale_at: string | null };
 type Dependency = { kind: "memory" | "conversation"; id: string; version: number };
@@ -181,24 +181,28 @@ export class KnowledgeStore {
     this.refreshPages(user);
     const rows = this.sql.exec<PageRow>("SELECT * FROM wiki_pages WHERE user_id=? ORDER BY slug", user).toArray();
     const pages = rows.filter(row => row.state === "active");
-    const viewPage = (row: PageRow) => {
-      const body = JSON.parse(row.body) as KnowledgePlan["pages"][number];
+    const viewPage = (row: PageRow): WikiPage => {
+      const body = JSON.parse(row.body) as KnowledgePlan["pages"][number] & { sources: Omit<KnowledgeSource, "text">[] };
       return { id: row.id, user_id: row.user_id, run_id: row.run_id, created_at: row.created_at, ...body, state: "active",
         has_conflicts: body.claims.some(c => c.status === "conflicted") ||
           this.sql.exec("SELECT 1 FROM knowledge_edges WHERE user_id=? AND json_extract(body,'$.relation')='conflicts' AND (json_extract(body,'$.from')=? OR json_extract(body,'$.to')=?)", user, row.slug, row.slug).toArray().length > 0 };
     };
+    const stalePages = (): StaleWikiPage[] => rows.filter(row => row.state === "stale").map(row => ({
+      id: row.id, slug: row.slug, title: row.title, state: "stale", stale_at: row.stale_at ?? "", reason: "source_changed",
+      sources: JSON.parse(row.body).sources,
+    }));
+    const edges = (): KnowledgeEdge[] => this.sql.exec<{ body: string }>("SELECT body FROM knowledge_edges WHERE user_id=?", user).toArray().map(e => JSON.parse(e.body));
     if (action === "wiki_get") {
       const page = pages.find(p => p.slug === input.slug);
       if (!page) fail(404, "not_found", "未找到知识页");
       return viewPage(page);
     }
-    if (action === "wiki_list") return { data: pages.map(viewPage), stale: rows.filter(row => row.state === "stale").map(row => ({
-      id: row.id, slug: row.slug, title: row.title, state: "stale", stale_at: row.stale_at, reason: "source_changed",
-      sources: JSON.parse(row.body).sources,
-    })) };
+    if (action === "wiki_list") return { data: pages.map(viewPage), stale: stalePages() };
+    if (action === "wiki_index") return buildWikiIndex(pages.map(viewPage), stalePages(), edges());
+    if (action === "knowledge_escalations") return buildWikiEscalations(pages.map(viewPage), stalePages(), edges());
     return {
       nodes: pages.map(({ id, slug, title }) => ({ id, slug, title })),
-      edges: this.sql.exec<{ body: string }>("SELECT body FROM knowledge_edges WHERE user_id=?", user).toArray().map(e => JSON.parse(e.body)),
+      edges: edges(),
       sources: [...new Map(pages.flatMap(page => JSON.parse(page.body).sources as Omit<KnowledgeSource, "text">[]).map(source => [source.key, source])).values()],
     };
   }

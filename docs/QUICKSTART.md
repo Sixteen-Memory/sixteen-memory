@@ -59,6 +59,14 @@ To watch incremental source-linked Wiki invalidation, conflict preservation, and
 
 ```sh
 npm run demo
+npm run benchmark:wiki
+```
+
+To dry-run local document ingestion with provenance stamping or export a user's Wiki to portable Markdown (`index.md`, `escalations.md`, `pages/*.md`), run:
+
+```sh
+npm run wiki:ingest -- --dir docs --dry-run
+npm run wiki:export -- --user-id example-user --out ./exported-wiki
 ```
 
 `dev:product` runs the local Worker and Vite together. Stop them with `Ctrl+C`. Data lives in the Git-ignored `product/.wrangler/` directory. Deleting it deletes local data; do not treat that as routine cleanup.

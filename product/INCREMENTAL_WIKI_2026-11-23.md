@@ -19,6 +19,21 @@ Date: November 23, 2026. The source candidate was subsequently deployed; see the
   remain visibly grouped, and never auto-publish.
 - Console and MCP list metadata-only stale pages; `read_wiki` reads current pages
   only. Stale claims are never injected into an agent context.
+- Claims support closed historical status `superseded` (with required `superseded_at`
+  and optional `effective_at` / `superseded_by`) so superseded figures remain auditable
+  without blocking auto-publish as unresolved conflicts.
+- `GET /v1/knowledge/index` and read-only MCP tool `wiki_index` expose a compact
+  hierarchical `Where to start` topic index with one-line summaries, claim counts,
+  related slugs, and metadata-only stale entries before reading full pages.
+- `GET /v1/knowledge/escalations` and read-only MCP tool `list_conflicts` aggregate
+  unresolved in-page conflict groups, cross-page `conflicts` edges, and stale pages
+  in one user-scoped view.
+- `npm run wiki:ingest` batches local text/Markdown documents with deterministic
+  SHA-256 `request_id` idempotency and `doc:<path>#chunk-<n>` provenance;
+  `npm run wiki:export` renders a portable Markdown tree (`index.md`, `escalations.md`,
+  `pages/<slug>.md`); `npm run benchmark:wiki` verifies context reduction, selective
+  invalidation, superseded auditability, conflict recall, and concurrent `expected_version`
+  safety with zero external API keys.
 
 This follows the useful parts of Anthropic's knowledge-Wiki pattern—source
 provenance, retained conflicts, read-only agent use and explicit consolidation—

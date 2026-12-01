@@ -19,7 +19,9 @@ await client.appendConversation(conversation.id, { request_id: "c2", expected_ve
 const messages: number = (await client.conversation(conversation.id)).messages.length;
 const organized = await client.organize({ user_id: "alice", request_id: "k1", conversation_ids: [conversation.id], mode: "review" });
 const graphNodes: number = (await client.graph("alice")).nodes.length;
-void [messages, organized, graphNodes];
+const indexTotals: number = (await client.wikiIndex("alice")).totals.active_pages;
+const escalationCount: number = (await client.knowledgeEscalations("alice")).totals.conflict_groups;
+void [messages, organized, graphNodes, indexTotals, escalationCount];
 await client.ingestMedia({ user_id: "alice", request_id: "media", ref: "meeting", observed_at: new Date().toISOString(),
   media: { mime_type: "video/mp4", data_base64: "AAAAGGZ0eXA=" }, consent: true });
 await client.createMediaUpload({ user_id: "alice", request_id: "large", ref: "meeting", observed_at: new Date().toISOString(),

@@ -184,6 +184,8 @@ export class SixteenMemory {
   resolveKnowledge(id, approve, call = {}) { return this.request(`/v1/knowledge/runs/${encodeURIComponent(id)}/resolve`, { ...call, method: "POST", body: { approve } }); }
   wiki(user_id, call = {}) { return this.request("/v1/wiki?" + new URLSearchParams({ user_id }), call); }
   wikiPage(user_id, slug, call = {}) { return this.request(`/v1/wiki/${encodeURIComponent(slug)}?` + new URLSearchParams({ user_id }), call); }
+  wikiIndex(user_id, call = {}) { return this.request("/v1/knowledge/index?" + new URLSearchParams({ user_id }), call); }
+  knowledgeEscalations(user_id, call = {}) { return this.request("/v1/knowledge/escalations?" + new URLSearchParams({ user_id }), call); }
   graph(user_id, call = {}) { return this.request("/v1/knowledge/graph?" + new URLSearchParams({ user_id }), call); }
   context(input, call = {}) { return this.request("/v1/context", { ...call, method: "POST", body: input }); }
   searchEvidence(input, call = {}) { return this.request("/v1/evidence/search", { ...call, method: "POST", body: input }); }

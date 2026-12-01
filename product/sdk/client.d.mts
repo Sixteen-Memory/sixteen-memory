@@ -1,4 +1,4 @@
-import type { MemoryAttributes, MemoryFilter, RetrievalMode, ModelUsage, Message, Conversation, ConversationPage, KnowledgeJob, KnowledgePage, KnowledgeEdge, WikiListing, WikiPage, MemoryContext, EvidenceSearch, MemoryReview, IngestionInput, IngestionJob, MediaIngestionInput } from "./service-types.js";
+import type { MemoryAttributes, MemoryFilter, RetrievalMode, ModelUsage, Message, Conversation, ConversationPage, KnowledgeJob, KnowledgePage, KnowledgeEdge, WikiListing, WikiPage, WikiIndex, WikiEscalations, MemoryContext, EvidenceSearch, MemoryReview, IngestionInput, IngestionJob, MediaIngestionInput } from "./service-types.js";
 export type * from "./service-types.js";
 import type { components, operations } from "./schema.js";
 export type { components, operations, paths } from "./schema.js";
@@ -93,6 +93,8 @@ export declare class SixteenMemory {
   resolveKnowledge(id: string, approve: boolean, call?: CallOptions): Promise<KnowledgeJob>;
   wiki(user_id: string, call?: CallOptions): Promise<WikiListing>;
   wikiPage(user_id: string, slug: string, call?: CallOptions): Promise<WikiPage>;
+  wikiIndex(user_id: string, call?: CallOptions): Promise<WikiIndex>;
+  knowledgeEscalations(user_id: string, call?: CallOptions): Promise<WikiEscalations>;
   graph(user_id: string, call?: CallOptions): Promise<{ nodes: { id: string; slug: string; title: string }[]; edges: KnowledgeEdge[] }>;
   context(input: SearchInput & { user_id: string; max_chars?: number; include_evidence?: boolean }, call?: CallOptions): Promise<MemoryContext>;
   searchEvidence(input: Pick<SearchInput, "query" | "limit" | "filter" | "at"> & { user_id: string }, call?: CallOptions): Promise<EvidenceSearch>;

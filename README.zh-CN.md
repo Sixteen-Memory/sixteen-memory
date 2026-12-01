@@ -41,7 +41,7 @@ AI Agent 不应该猜测一条记忆从哪里来，更不应该在事实变化�
 | :--- | :--- |
 | **来源可追溯** | 每条记忆都绑定原始用户证据（对话、手动录入或经审核的音视频）与幂等 `request_id`，助手单方面的表述不能替代真实业务事实。 |
 | **服务端隔离与版本控制** | `user_id` 边界、只读/读写 Key 与 OAuth PKCE 授权全部由 Worker 强制校验；更新必须携带 `expected_version` 并保留完整历史。 |
-| **增量来源关联 Wiki** | 衍生知识页精确记录 `(source_id, version)` 依赖；来源变更仅使关联页面失效，绝不返回过期主张，多方冲突保留双方来源等待人工确认。 |
+| **增量来源关联 Wiki** | 衍生知识页精确记录 `(source_id, version)` 依赖，支持 `superseded` 历史值归档、紧凑层级索引（`wiki_index`）与全局冲突汇总（`list_conflicts`），并可一键导出便携 Markdown（`index.md`、`escalations.md`、`pages/*.md`）。 |
 | **原生 MCP 与 Code Agent** | 支持 **Codex** 与 **Claude Code** 直连 `/v1/mcp`，提供只读用户 Key 与浏览器确认的 PKCE OAuth 写入，无需本地常驻守护进程。 |
 | **零外部数据库启动** | 基于单节点 SQLite Durable Object 与内置 FTS5 词法检索，本地或 Cloudflare 上均可零模型 Key 立即运行。 |
 | **按需启用模型能力** | 对话事实提取、槽位审核、通义千问语义/混合 RRF 检索与 30 分钟音视频分片审核默认关闭，仅在显式配置后启用。 |
@@ -72,10 +72,18 @@ npm run quickstart
 - **记忆 API**：`http://127.0.0.1:8790`（健康检查 `GET /health`）
 - **中英双语控制台**：`http://127.0.0.1:4191`（本地 `ADMIN_KEY` 自动写入 Git 忽略的 `product/.dev.vars`，按需接入 OpenAI / 通义千问可参考 [`product/.dev.vars.example`](product/.dev.vars.example)）
 
-5 秒零密钥运行完整的“来源记忆 → 增量 Wiki 精确失效 → 冲突保留 → 真实 MCP 读取”端到端演示：
+5 秒零密钥运行完整的“来源记忆 → 增量 Wiki 精确失效 → 冲突保留 → 真实 MCP 读取”端到端演示与零密钥基准测试：
 
 ```sh
 npm run build:product && npm run demo
+npm run benchmark:wiki    # 零密钥复现层级索引压缩、精确失效、历史替代与并发保护指标
+```
+
+也可直接批量导入本地文档（自动附加来源标记与 SHA-256 幂等键），或将在线 Wiki 导出为便携 Markdown 知识库（`index.md`、`escalations.md`、`pages/*.md`）：
+
+```sh
+npm run wiki:ingest -- --dir docs --dry-run
+npm run wiki:export -- --user-id <user_id> --out ./exported-wiki
 ```
 
 ### 2. 通过 TypeScript、Python、MCP 或 Vercel AI SDK 接入
@@ -213,7 +221,8 @@ const { text } = await generateText({
 npm run check:docs        # 离线链接、SVG 安全、能力证据与文档语言校验
 npm run check:api         # OpenAPI 3.1 规范、SDK 类型与离线打包安装检查
 npm run build:product     # TypeScript、控制台打包与 Worker 演练构建
-npm run check:product     # 49 项单元与本地 Worker/SQLite 行为测试
+npm run check:product     # 56 项单元与本地 Worker/SQLite 行为测试
+npm run benchmark:wiki    # 零密钥 Wiki 层级检索、精确失效、冲突与并发保护基准测试
 npm run check:vercel-ai   # 适配器类型与 25 项中间件/工具/路由离线测试
 npm run check:website     # 43 项双语官网检查与静态路由构建
 ```

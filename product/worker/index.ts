@@ -180,6 +180,7 @@ export default {
       if (route === "POST /v1/conversations" || route === "POST /v1/conversations/search" ||
           route === "GET /v1/conversations" || route === "GET /v1/knowledge/runs" ||
           route === "GET /v1/wiki" || route === "GET /v1/knowledge/graph" ||
+          route === "GET /v1/knowledge/index" || route === "GET /v1/knowledge/escalations" ||
           /^GET \/v1\/wiki\/[a-z0-9-]+$/.test(route) || conversationRoute || knowledgeRun) {
         let action: Action;
         const body = request.method === "GET" ? Object.fromEntries(url.searchParams) : await readJson(request);
@@ -190,6 +191,8 @@ export default {
         else if (route === "GET /v1/knowledge/runs") action = "knowledge_runs";
         else if (route === "GET /v1/wiki") action = "wiki_list";
         else if (route === "GET /v1/knowledge/graph") action = "knowledge_graph";
+        else if (route === "GET /v1/knowledge/index") action = "wiki_index";
+        else if (route === "GET /v1/knowledge/escalations") action = "knowledge_escalations";
         else if (/^GET \/v1\/wiki\/[a-z0-9-]+$/.test(route)) { action = "wiki_get"; body.slug = url.pathname.split("/").pop()!; }
         else if (conversationRoute) {
           body.id = conversationRoute[1];

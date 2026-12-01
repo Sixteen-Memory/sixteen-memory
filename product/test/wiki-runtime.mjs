@@ -18,8 +18,10 @@ const provider = async request => {
       slug: p.slug, title: p.slug, claims: p.sources.map((sourceId, i) => {
         const s = input.sources.find(s => s.id === sourceId && s.role !== "assistant");
         assert.ok(s);
+        const meta = p.claimMeta?.[i] ?? {};
         return { text: s.text, citations: [{ source_key: s.key, quote: s.text }],
-          ...(p.conflict ? { status: "conflicted", conflict_group: "policy" } : {}) };
+          ...(p.conflict ? { status: "conflicted", conflict_group: "policy" } : {}),
+          ...meta };
       }),
     })), edges: generated.edges.map(e => {
       const s = input.sources.find(s => s.id === e.source);
@@ -209,6 +211,62 @@ try {
     assert.deepEqual((await wiki()).data.find(p => p.slug === "replacement"), current);
     assert.deepEqual((await wiki()).stale, before.stale);
     await db.exec("DELETE FROM knowledge_edges WHERE run_id='capacity-fixture'");
+  });
+  await run("superseded claims auto-publish and hierarchical index + escalations work over HTTP and MCP", async () => {
+    const oldCap = await add("cap-old", "Q1 cap was 2 regions.");
+    const newCap = await add("cap-new", "Q2 cap is 4 regions.");
+    const c1 = await add("esc-1", "Refund requires CFO sign-off.");
+    const c2 = await add("esc-2", "Refund requires no sign-off under $50.");
+    const capSpec = {
+      slug: "capacity",
+      sources: [newCap.id, oldCap.id],
+      claimMeta: [
+        { status: "reported", effective_at: "2026-04-01" },
+        { status: "superseded", effective_at: "2026-01-01", superseded_at: "2026-04-01", superseded_by: "Q2 cap is 4 regions." },
+      ],
+    };
+    generated = { pages: [capSpec], edges: [] };
+    const autoSuperseded = await organize("superseded-only", [newCap.id, oldCap.id], { target_slugs: ["capacity"], mode: "auto" });
+    assert.equal(autoSuperseded.state, "applied", "superseded historical claims must not block auto-publish");
+    const capPage = (await wiki()).data.find(p => p.slug === "capacity");
+    assert.equal(capPage.has_conflicts, false);
+    assert.equal(capPage.claims[1].status, "superseded");
+    assert.equal(capPage.claims[1].superseded_at, "2026-04-01");
+
+    // Now publish both pages with conflicts via review approval to verify global escalations & index
+    generated = {
+      pages: [capSpec, { slug: "escalation-policy", sources: [c1.id, c2.id], conflict: true }],
+      edges: [{ from: "capacity", to: "escalation-policy", relation: "conflicts", source: c1.id }],
+    };
+    const conflictJob = await organize("with-escalations", [newCap.id, oldCap.id, c1.id, c2.id], {
+      target_slugs: ["capacity", "escalation-policy"], mode: "auto",
+    });
+    assert.equal(conflictJob.state, "review");
+    await ok("POST", `/v1/knowledge/runs/${conflictJob.id}/resolve`, { approve: true });
+
+    const httpIndex = await ok("GET", "/v1/knowledge/index?user_id=" + user, undefined, reader);
+    assert.ok(httpIndex.where_to_start.includes("capacity"));
+    assert.equal(httpIndex.totals.superseded_claims, 1);
+    assert.equal(httpIndex.totals.unresolved_conflicts, 2);
+    assert.ok(httpIndex.totals.stale_pages >= 1);
+    assert.ok(!JSON.stringify(httpIndex).includes("Refund requires CFO sign-off."), "index must stay compact without quotes");
+
+    const httpEscalations = await ok("GET", "/v1/knowledge/escalations?user_id=" + user, undefined, reader);
+    assert.equal(httpEscalations.totals.conflict_groups, 1);
+    assert.equal(httpEscalations.totals.conflict_edges, 1);
+    assert.ok(httpEscalations.totals.stale_pages >= 1);
+    assert.equal(httpEscalations.conflicts[0].page_slug, "escalation-policy");
+    assert.equal((await api("GET", "/v1/knowledge/index?user_id=other", undefined, reader)).status, 404);
+    assert.equal((await api("GET", "/v1/knowledge/escalations?user_id=other", undefined, reader)).status, 404);
+
+    const mcpIndex = JSON.parse((await client.callTool({ name: "wiki_index", arguments: {} })).content[0].text).data;
+    assert.deepEqual(mcpIndex.where_to_start, httpIndex.where_to_start);
+    assert.equal(mcpIndex.totals.superseded_claims, 1);
+    const mcpConflicts = JSON.parse((await client.callTool({ name: "list_conflicts", arguments: {} })).content[0].text).data;
+    assert.equal(mcpConflicts.totals.conflict_groups, 1);
+    assert.equal(mcpConflicts.totals.conflict_edges, 1);
+    assert.equal((await client.callTool({ name: "wiki_index", arguments: { user_id: "other" } })).isError, true);
+    assert.equal((await client.callTool({ name: "list_conflicts", arguments: { user_id: "other" } })).isError, true);
   });
   console.log(JSON.stringify({ status: "passed", checks, fixture_provider_calls: providerCalls, real_model_calls: 0 }, null, 2));
 } finally { await client?.close(); await mf.dispose(); await rm(folder, { recursive: true, force: true }); }

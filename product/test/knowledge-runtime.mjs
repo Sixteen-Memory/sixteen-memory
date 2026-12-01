@@ -166,7 +166,7 @@ try {
     });
     try {
       await client.connect(transport);
-      const tools = await client.listTools(); assert.equal(tools.tools.length, 7);
+      const tools = await client.listTools(); assert.equal(tools.tools.length, 9);
       for (const tool of tools.tools) { assert.equal(tool.annotations.readOnlyHint, true); assert.equal(tool.inputSchema.properties.user_id, undefined); }
       const result = await client.callTool({ name: "search_conversations", arguments: { query: "NeedleFinal" } });
       assert.equal(JSON.parse(result.content[0].text).data.data[0].conversation_id, saved.id);
